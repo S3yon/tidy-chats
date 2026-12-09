@@ -152,3 +152,13 @@ def test_pickup_notes_name_chats_the_user_keeps_pinned():
 def test_pickup_note_keep_list_stays_under_the_cap():
     t = notes.pickup_note(["Website (folder /Users/u/site)"] * 3, ["local_%032d" % i for i in range(20)])
     assert len(t) < 900
+
+
+def test_render_plan_unpins_first_in_own_response():
+    # Unpins batched with archives came back with no verdict; the pins stayed.
+    p = empty_plan(archive=[{"id": "local_a", "title": "done: A", "reason": "finished"}],
+                   unpin=[{"id": "local_b", "title": "done: B"}])
+    for mode in ("auto", "ask"):
+        t = notes.render_plan(p, archive_mode=mode, ideas_waiting=0, now=NOW)
+        assert t.index("local_b") < t.index("local_a")
+        assert "set_pinned calls in their own response, before any archive" in t

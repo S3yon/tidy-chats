@@ -175,6 +175,10 @@ def render_plan(plan, *, archive_mode, ideas_waiting, now):
                    "every chat." % plan["truncated"])
     if not (archive or unpin or file_):
         out.append("Nothing to tidy.")
+    if unpin:  # batched with archives, unpins came back with no verdict and the pins stayed
+        out.append("Unpin with set_pinned false; send these set_pinned calls in their own response, "
+                   "before any archive:")
+        out += _items(unpin, lambda u: '- %s "%s"' % (u["id"], _trim(u.get("title"))))
     if archive:
         if archive_mode == "ask":
             out.append("Archive: ask the user one yes/no question (AskUserQuestion) to archive these "
@@ -185,9 +189,6 @@ def render_plan(plan, *, archive_mode, ideas_waiting, now):
                        "idle nested chats:")
         out += _items(archive, lambda a: '- %s "%s" (%s)' % (
             a["id"], _trim(a.get("title")), REASONS.get(a.get("reason"), a.get("reason", ""))))
-    if unpin:
-        out.append("Unpin with set_pinned false:")
-        out += _items(unpin, lambda u: '- %s "%s"' % (u["id"], _trim(u.get("title"))))
     if file_:
         secs = ", ".join("%s (%s)" % (s.get("name"), s.get("id")) for s in plan.get("sections", []))
         out.append("File with move_sessions into the closest existing section%s; skip any that fail:"
