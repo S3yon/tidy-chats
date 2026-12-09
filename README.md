@@ -11,7 +11,8 @@ normal chat turns. No scheduled job.
   started as a side session) detaches from it, files and pins itself, renames the old chat
   `done: ` and unpins it, so one open chat no longer holds a whole chain open.
 - **Hand-offs:** a chat that starts a `Pick up: ...` session keeps its pin until the pick-up
-  chat unpins it, so Pinned always shows the next click.
+  chat renames it done or unpins it, so Pinned always shows the next click. The keep also ends
+  when its `handoff` row rolls out of the 2000-row action log (about two weeks).
 - **Archive:** every few hours one chat runs a sweep that archives finished chats idle 24 h+,
   any chat idle 14 days+, and routine runs idle 1 h+.
 - **Learning:** when you undo something it did (re-pin, move, unarchive), it proposes a rule.
@@ -80,7 +81,7 @@ State lives in the plugin data folder (`${CLAUDE_PLUGIN_DATA}`); `TIDY_CHATS_DAT
 `keeper.py debug on` saves samples of the sidebar tool calls to `samples/` there.
 
 ## Status
-v0.1.9: running live in the desktop app since 2026-11-16. Seen working in real chats: the
+v0.1.10: running live in the desktop app since 2026-11-16. Seen working in real chats: the
 first-turn and pick-up notes (a pick-up renamed the old chat `done: `, unpinned it, detached,
 filed and pinned itself before its first reply), the finish steps, and a sweep from a Stop
 (107 chats checked: 1 archived, 1 unpinned). The live run found three bugs, each fixed
@@ -92,7 +93,12 @@ no longer gets a false "steps missed" note at its last turn, which had used up t
 sweep was due on. 0.1.7: status says when the next sweep is due or how late it is. 0.1.8:
 status says how many finished chats wait on an open chat they started, and in which sections.
 0.1.9: a sweep no longer plans a section move for a routine run (the app keeps scheduled
-runs under their task and refuses the move).
+runs under their task and refuses the move). 0.1.10: a sweep unpins a handed-off chat once
+its pick-up renamed it done, even when the pick-up's own unpin was denied (finished chats had
+stayed pinned that way); unpins come first in the plan, in their own response; side-session
+notes that start with reminder blocks no longer ask a chat to pin itself; a turn the app
+started after a hand-off no longer asks the chat to finish; a chat you unpinned from inside it
+is not asked to pin again; each sweep row records the plugin version.
 
 ## License
 MIT
