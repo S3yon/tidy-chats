@@ -191,6 +191,44 @@ def test_pin_made_after_the_done_rename_is_kept():
     assert [u["id"] for u in p["unpin"]] == ["f"]
 
 
+X, Y = "local_x", "local_y"
+HANDED = [{"action": "handoff", "target": X, "chat": X, "at": 1.0},
+          {"action": "rename_done", "target": X, "chat": X, "by": "keeper", "at": 2.0}]
+
+
+def unpinned(log):
+    return [u["id"] for u in plan([chat(X, "done: X", pinned=True)], log=log)["unpin"]]
+
+
+def test_handoff_keep_ends_when_pickup_renames_done():
+    # 23 of 30 finished chats stayed pinned: the pick-up's unpin was denied, so never logged.
+    log = [HANDED[0], {"action": "rename_done", "target": X, "chat": Y, "by": "keeper", "at": 2.0}]
+    assert unpinned(log) == [X]
+
+
+def test_handoff_keep_holds_before_pickup():
+    assert unpinned(HANDED) == []
+
+
+def test_rename_done_without_chat_keeps_handoff():
+    # Rows from before the chat field: the rename counts as the chat's own.
+    assert unpinned([HANDED[0], {"action": "rename_done", "target": X, "at": 2.0}]) == []
+
+
+PICKED_UP_AFTER_SELF_PIN = HANDED + [  # local_7d9a3573, 2026-12-03
+    {"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 3.0},
+    {"action": "rename_done", "target": X, "chat": Y, "by": "keeper", "at": 4.0}]
+
+
+def test_keeper_self_pin_after_handoff_ends_on_pickup():
+    assert unpinned(PICKED_UP_AFTER_SELF_PIN) == [X]
+
+
+def test_user_pin_after_pickup_rename_is_kept():
+    log = PICKED_UP_AFTER_SELF_PIN + [{"action": "pin", "target": X, "chat": Y, "by": "user", "at": 5.0}]
+    assert unpinned(log) == []
+
+
 def test_unfiled_top_level_only():
     sessions = [chat("loose", "Loose", group=None),
                 chat("nested", "Nested", group=None, startedBy="loose"),

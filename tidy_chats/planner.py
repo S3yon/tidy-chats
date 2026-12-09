@@ -211,22 +211,32 @@ def make_plan(sessions, *, now, self_id, rules, log, opts, self_parent=None):
 
 
 def _kept_pins(log):
-    """Chats whose pin the sweep leaves alone: a hand-off until its pick-up unpins it (its card
-    lives there), and a pin made after the chat's done rename (a deliberate keep)."""
-    done, kept = set(), set()
+    """Chats whose pin the sweep leaves alone.
+
+    A hand-off keeps its pin while its pick-up card is unclicked. Another chat renaming it done
+    means the pick-up started, so the keep ends there too: that chat's unpin can be denied and is
+    then never logged. A keeper pin on a done chat joins the hand-off keep; only the user's own
+    pin of a done chat is a deliberate keep. A row without `chat` counts as the chat's own.
+    """
+    done, handoff, kept = set(), set(), set()
     for e in log:
         if not isinstance(e, dict) or not e.get("target"):
             continue
         t, action = e["target"], e.get("action")
         if action == "rename_done":
             done.add(t)
+            if e.get("chat") and e["chat"] != t:
+                handoff.discard(t)
         elif action == "rename":
             done.discard(t)
-        elif action == "handoff" or (action == "pin" and t in done):
-            kept.add(t)
+        elif action == "handoff":
+            handoff.add(t)
+        elif action == "pin" and t in done:
+            (kept if e.get("by") == "user" else handoff).add(t)
         elif action in ("unpin", "archive"):
+            handoff.discard(t)
             kept.discard(t)
-    return kept
+    return kept | handoff
 
 
 def find_overrides(by_id, log):
