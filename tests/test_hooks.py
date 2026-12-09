@@ -246,6 +246,26 @@ def test_app_started_turns_never_ask_to_pin():
         assert run("UserPromptSubmit", {"prompt": prompt}) == {}, prompt
 
 
+REMINDED = ("<system-reminder>\nToday's date is 2026-12-09.\n</system-reminder>\n"
+            "<system-reminder id=\"a1\">\nThe user's note: keep it short.\n</system-reminder>\n\n"
+            "<side-sessions-event>\nSession \"tests\" ended its turn: done.\n</side-sessions-event>")
+
+
+def test_side_session_note_after_reminders_is_automated():
+    # Real side-session notes start with reminder blocks; they asked finished chats to pin again.
+    run("UserPromptSubmit", {"prompt": "hi"})
+    assert run("UserPromptSubmit", {"prompt": REMINDED}) == {}
+    assert not state.load_chat(ME).get("pin_asked")
+
+
+def test_user_unpinned_chat_not_asked_to_pin():
+    settle_first_turn()
+    run("UserPromptSubmit", {"prompt": "unpin this chat"}, now=T0 + 10)
+    tool("mcp__ccd_sidebar__set_pinned", {"session_id": "self", "pinned": False}, now=T0 + 11)
+    assert run("UserPromptSubmit", {"prompt": "next step"}, now=T0 + 20) == {}
+    assert not state.load_chat(ME).get("pin_asked")
+
+
 def test_stop_reminds_a_missed_pin_once():
     state_sweep_recent()
     run("UserPromptSubmit", {"prompt": "hi"})
@@ -383,6 +403,26 @@ def test_handed_off_flag_lasts_one_turn():
     state_sweep_recent()
     settle_first_turn()
     tool("mcp__ccd_session__start_session", {"title": "Pick up: tidy-chats", "prompt": "p"})
+    run("UserPromptSubmit", {"prompt": "one more fix"})
+    assert "done: " in ctx(tool(WRAP, {"recap": "Fixed."}))
+
+
+def test_handed_off_survives_automated_turn():
+    # A side session ending after a hand-off got "rename done:, unpin, mark completed".
+    state_sweep_recent()
+    settle_first_turn()
+    tool("mcp__ccd_session__start_session", {"title": "Pick up: tidy-chats", "prompt": "p"})
+    for prompt in (REMINDED, AUTOMATED[0]):
+        assert run("UserPromptSubmit", {"prompt": prompt}) == {}
+        assert tool(WRAP, {"recap": "Side session done."}) == {}
+        assert stop() == {}
+
+
+def test_user_prompt_after_handoff_resets_handed_off():
+    state_sweep_recent()
+    settle_first_turn()
+    tool("mcp__ccd_session__start_session", {"title": "Pick up: tidy-chats", "prompt": "p"})
+    run("UserPromptSubmit", {"prompt": REMINDED})
     run("UserPromptSubmit", {"prompt": "one more fix"})
     assert "done: " in ctx(tool(WRAP, {"recap": "Fixed."}))
 
@@ -738,3 +778,4 @@ def test_sweep_log_counts_finished_chats_held_by_an_open_one():
     sweep = [e for e in state.read_log() if e["action"] == "sweep"][-1]
     assert sweep["held"] == 1 and sweep["held_by"] == 1
     assert sweep["held_sections"] == {"Video & web": 1}
+

@@ -17,6 +17,8 @@ FULL_LIST = 200
 # A turn the app started, not the user: another chat's message, a side session ending, CI, a task.
 AUTOMATED = re.compile(r"\A\s*(?:[^<\n]{0,80}\n\s*)?<(?:cross-session-message|side-sessions-event|"
                        r"ci-monitor-event|task-notification)\b")
+# Real side-session notes start with a few of these before the event tag.
+REMINDERS = re.compile(r"\A(?:\s*<system-reminder\b[^>]*>.*?</system-reminder>)*", re.S)
 # A first prompt that picks up another chat's work: names a handoff, or a line starts "Pick up".
 PICKUP = re.compile(r"(?im)(\bhand(?:ed)?[- ]?offs?\b|^\W*pick up\b)")
 # A sidebar call the app or the user turned down: nothing changed, so nothing is recorded.
@@ -83,9 +85,15 @@ def _keep_pinned():
     return out
 
 
+def is_automated(prompt):
+    """A turn the app started, even after the reminder blocks it puts first."""
+    text = str(prompt or "")
+    return bool(AUTOMATED.match(text[REMINDERS.match(text).end():]))
+
+
 def _prompt(cid, payload, now):
     st = state.load_chat(cid)
-    automated = bool(AUTOMATED.match(str(payload.get("prompt") or "")))
+    automated = is_automated(payload.get("prompt"))
     if not st.get("seen"):
         if automated:  # the first-turn note waits for the user's own prompt
             return {}
@@ -95,11 +103,12 @@ def _prompt(cid, payload, now):
         return _ctx("UserPromptSubmit", notes.pickup_note(hints, _keep_pinned()) if pickup
                     else notes.first_turn_note(hints))
     st.update({"finished": False, "waiting": False, "completed": False, "finish_reminded": False,
-               "wrapped_turn": False, "handed_off": False, "pin_asked": False, "noted": False})
+               "wrapped_turn": False, "pin_asked": False, "noted": False})
     note = None
     if not automated:  # the user wrote here: open work is pinned and not done (his ask 2026-11-16)
+        st["handed_off"] = False  # only the user's own prompt ends a hand-off; app turns keep it
         rename = _done_known(cid, st)
-        pin = not _pin_known(cid, st)
+        pin = not (_pin_known(cid, st) or _user_unpinned(cid))
         if rename or pin:
             note = notes.working_note(pin=pin, rename=rename)
         st["done"] = False
@@ -135,6 +144,14 @@ def _pin_known(cid, st):
     if e is not None:
         return e.get("action") == "pin"
     return bool(st.get("pinned"))
+
+
+def _user_unpinned(cid):
+    """The newest pin or unpin of this chat is the user's own unpin, asked for in this chat: never
+    ask to pin it again. Another chat's unpin (a pick-up's) still lets the chat re-pin."""
+    e = _latest(cid, ("pin", "unpin"))
+    return (e is not None and e.get("action") == "unpin" and e.get("by") == "user"
+            and e.get("chat") in (None, "", cid))
 
 
 def _done_known(cid, st):
