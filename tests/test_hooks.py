@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 
+import tidy_chats
 from tidy_chats import config, hooks, state
 
 T0 = 1_763_200_000.0  # a fixed "now"
@@ -779,3 +780,10 @@ def test_sweep_log_counts_finished_chats_held_by_an_open_one():
     assert sweep["held"] == 1 and sweep["held_by"] == 1
     assert sweep["held_sections"] == {"Video & web": 1}
 
+
+def test_sweep_row_has_version():
+    settle_first_turn()
+    stop()
+    tool("mcp__ccd_session_mgmt__list_sessions", {"limit": 200}, sessions_json())
+    sweep = [e for e in state.read_log() if e["action"] == "sweep"][-1]
+    assert sweep["version"] == tidy_chats.__version__

@@ -7,7 +7,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, notes, planner, state
+from . import __version__, config, notes, planner, state
 
 BIG_TRANSCRIPT = 4 * 1024 * 1024
 OVERDUE_FOR_BIG = 24 * 3600
@@ -375,9 +375,10 @@ def _plan_swap(cid, inp, resp, env, now, parent=None):
     waiting = _update_ideas(plan["overrides"], now)
     text = notes.render_plan(plan, archive_mode=opts["archive"], ideas_waiting=waiting,
                              now=datetime.fromtimestamp(now, timezone.utc))
-    state.log_action({"action": "sweep", "chat": cid, "checked": plan["checked"],
-                      "archive": len(plan["archive"]), "unpin": len(plan["unpin"]),
-                      "file": len(plan["file"]), "finished_idle_hours": opts["finished_idle_hours"],
+    state.log_action({"action": "sweep", "version": __version__, "chat": cid,
+                      "checked": plan["checked"], "archive": len(plan["archive"]),
+                      "unpin": len(plan["unpin"]), "file": len(plan["file"]),
+                      "finished_idle_hours": opts["finished_idle_hours"],
                       "sweep_hours": opts["sweep_hours"], **_held_counts(plan["held"])})
     return {"hookSpecificOutput": {"hookEventName": "PostToolUse",
                                    "updatedMCPToolOutput": _mirror(resp, text)}}
