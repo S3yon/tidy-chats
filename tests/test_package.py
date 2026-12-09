@@ -82,3 +82,8 @@ def test_routine_option_promises_only_what_the_planner_does():
     p = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
     assert "never pinned" not in p["userConfig"]["routine_titles"]["description"]
     assert "never pinned" not in (ROOT / "README.md").read_text()
+
+
+def test_init_version_matches_plugin():
+    import tidy_chats
+    assert tidy_chats.__version__ == load(".claude-plugin/plugin.json")["version"]
