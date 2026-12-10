@@ -11,8 +11,10 @@ normal chat turns. No scheduled job.
   started as a side session) detaches from it, files and pins itself, renames the old chat
   `done: ` and unpins it, so one open chat no longer holds a whole chain open.
 - **Hand-offs:** a chat that starts a `Pick up: ...` session keeps its pin until the pick-up
-  chat renames it done or unpins it, so Pinned always shows the next click. The keep also ends
-  when its `handoff` row rolls out of the 2000-row action log (about two weeks).
+  chat starts, so Pinned always shows the next click. The keep also ends when its `handoff` row
+  rolls out of the 2000-row action log (about two weeks).
+- **Pick-up row:** the first time a pick-up chat reads its own session, it logs a `pickup` row
+  for the chat it continues; the sweep then unpins that chat if the pick-up's unpin was denied.
 - **Archive:** every few hours one chat runs a sweep that archives finished chats idle 24 h+,
   any chat idle 14 days+, and routine runs idle 1 h+.
 - **Learning:** when you undo something it did (re-pin, move, unarchive), it proposes a rule.
@@ -97,8 +99,9 @@ runs under their task and refuses the move). 0.1.10: a sweep unpins a handed-off
 its pick-up renamed it done, even when the pick-up's own unpin was denied (finished chats had
 stayed pinned that way); unpins come first in the plan, in their own response; side-session
 notes that start with reminder blocks no longer ask a chat to pin itself; a turn the app
-started after a hand-off no longer asks the chat to finish; a chat you unpinned from inside it
-is not asked to pin again; each sweep row records the plugin version.
+started after a hand-off (a subagent's hand-back too) no longer asks the chat to finish; a
+started pick-up ends the old chat's pin; each sweep row records the plugin version, the unpins it
+planned and the finished chats it left pinned.
 
 ## License
 MIT
