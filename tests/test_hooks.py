@@ -363,6 +363,32 @@ def test_pickup_stop_reminds_once_when_still_nested():
     assert stop(now=T0 + 5) == {}
 
 
+def test_get_session_in_pickup_logs_pickup_row():
+    # The pick-up started, so the sweep may unpin the chat it continues if that unpin is denied.
+    run("UserPromptSubmit", {"prompt": PICKUP_PROMPT})
+    nested = json.dumps({"sessionId": ME, "group": {"id": "cg-1", "name": "S"},
+                         "parentSessionId": "local_p", "detached": False})
+    tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, nested)
+    tool("mcp__ccd_session_mgmt__detach_session", {"session_id": "self"})
+    detached = json.dumps({"sessionId": ME, "group": {"id": "cg-1", "name": "S"},
+                           "parentSessionId": "local_p", "detached": True})
+    tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, detached, now=T0 + 5)
+    assert [e for e in state.read_log() if e["action"] == "pickup"] == [
+        {"action": "pickup", "target": "local_p", "chat": ME, "at": T0}]
+
+
+def test_pickup_row_when_already_detached_and_only_for_pickups():
+    run("UserPromptSubmit", {"prompt": PICKUP_PROMPT})
+    detached = json.dumps({"sessionId": ME, "parentSessionId": "local_p", "detached": True})
+    tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, detached)
+    run("UserPromptSubmit", {"prompt": "Fix the deck page"}, CLAUDE_CODE_HOST_SESSION_ID=OTHER)
+    side = json.dumps({"sessionId": OTHER, "parentSessionId": "local_p", "detached": False})
+    tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, side,
+         CLAUDE_CODE_HOST_SESSION_ID=OTHER)
+    pickups = [(e["target"], e["chat"]) for e in state.read_log() if e["action"] == "pickup"]
+    assert pickups == [("local_p", ME)]
+
+
 def test_pickup_quiet_when_detached_filed_and_pinned():
     state_sweep_recent()
     run("UserPromptSubmit", {"prompt": PICKUP_PROMPT})

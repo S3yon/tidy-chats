@@ -213,10 +213,11 @@ def make_plan(sessions, *, now, self_id, rules, log, opts, self_parent=None):
 def _kept_pins(log):
     """Chats whose pin the sweep leaves alone.
 
-    A hand-off keeps its pin while its pick-up card is unclicked. Another chat renaming it done
-    means the pick-up started, so the keep ends there too: that chat's unpin can be denied and is
-    then never logged. A keeper pin on a done chat joins the hand-off keep; only the user's own
-    pin of a done chat is a deliberate keep. A row without `chat` counts as the chat's own.
+    A hand-off keeps its pin while its pick-up card is unclicked. A `pickup` row (the pick-up chat
+    found it as its parent) or another chat renaming it done means the pick-up started, so the
+    keep ends there: that chat's unpin can be denied and is then never logged. A keeper pin on a
+    done chat joins the hand-off keep; only the user's own pin of a done chat is a deliberate
+    keep. A row without `chat` counts as the chat's own.
     """
     done, handoff, kept = set(), set(), set()
     for e in log:
@@ -231,6 +232,9 @@ def _kept_pins(log):
             done.discard(t)
         elif action == "handoff":
             handoff.add(t)
+        elif action == "pickup":
+            if e.get("chat") and e["chat"] != t:
+                handoff.discard(t)
         elif action == "pin" and t in done:
             (kept if e.get("by") == "user" else handoff).add(t)
         elif action in ("unpin", "archive"):
@@ -243,7 +247,8 @@ def find_overrides(by_id, log):
     """The user reversing the keeper's last logged action on a chat."""
     last = {}
     for e in log:
-        if isinstance(e, dict) and e.get("target"):
+        # A pickup row records another chat starting, not a change the user could undo here.
+        if isinstance(e, dict) and e.get("target") and e.get("action") != "pickup":
             last[e["target"]] = e
     out = []
     for target, e in last.items():

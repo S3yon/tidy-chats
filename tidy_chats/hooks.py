@@ -240,7 +240,7 @@ def _post_tool(cid, payload, env, now):
                 out = _ctx("PostToolUse", notes.finish_note(_keep_pin(cid, st, payload)))
                 st["noted"] = True
     elif short == "start_session":
-        # Handing off: the chat keeps its pin until the pick-up chat unpins it (KB rule 2026-10-21).
+        # Handing off: the chat keeps its pin until its pick-up starts (KB rule 2026-10-21).
         if str(inp.get("title") or "").strip().lower().startswith("pick up"):
             st["handed_off"] = True
             state.log_action({"action": "handoff", "target": cid, "chat": cid})
@@ -294,6 +294,12 @@ def _post_tool(cid, payload, env, now):
                     st["title"] = info["title"]
                     st["title_at"] = now
                     st["done"] = planner.is_finished_title(info["title"])
+                parent = info.get("parentSessionId")
+                if st.get("pickup") and isinstance(parent, str) and parent and not st.get("pickup_logged"):
+                    # The pick-up started: the chat it continues no longer keeps its pin for the
+                    # card, and the sweep unpins it if this chat's own unpin is denied.
+                    st["pickup_logged"] = True
+                    state.log_action({"action": "pickup", "target": parent, "chat": cid, "at": now})
     elif short == "list_sessions":
         out = _plan_swap(cid, inp, resp, env, now, st.get("parent"))
         if out:

@@ -224,6 +224,20 @@ def test_keeper_self_pin_after_handoff_ends_on_pickup():
     assert unpinned(PICKED_UP_AFTER_SELF_PIN) == [X]
 
 
+def test_pickup_row_ends_handoff_keep():
+    # local_84088e80, local_3ffa4ec3: the pick-up started but never renamed the chat it continues.
+    log = HANDED + [{"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 3.0},
+                    {"action": "pickup", "target": X, "chat": Y, "at": 4.0}]
+    assert unpinned(log) == [X]
+
+
+def test_pickup_row_is_not_an_action_to_undo():
+    log = [{"action": "unpin", "target": "p", "chat": "q", "by": "keeper", "at": 1.0},
+           {"action": "pickup", "target": "p", "chat": "q", "at": 2.0}]
+    o = plan([chat("p", "done: kept", pinned=True)], log=log)["overrides"]
+    assert [(x["kind"], x["id"]) for x in o] == [("keep_pinned", "p")]
+
+
 def test_user_pin_after_pickup_rename_is_kept():
     log = PICKED_UP_AFTER_SELF_PIN + [{"action": "pin", "target": X, "chat": Y, "by": "user", "at": 5.0}]
     assert unpinned(log) == []
