@@ -170,6 +170,17 @@ def test_unpin_finished_pinned_and_keep_pinned_rule():
     assert [u["id"] for u in plan(sessions, rules)["unpin"]] == ["a"]
 
 
+def test_plan_lists_finished_pins_it_keeps():
+    sessions = [chat("rule", "done: Atlas", pinned=True), chat("card", "handed off: y", pinned=True),
+                chat("run", "done: r", pinned=True, isRunning=True),
+                chat("local_me", "done: me", pinned=True), chat("free", "done: z", pinned=True),
+                chat("open", "Atlas work", pinned=True)]
+    rules = [{"kind": "keep_pinned", "match": "title_word", "value": "atlas"}]
+    p = plan(sessions, rules, log=[{"action": "handoff", "target": "card", "chat": "card", "at": 1.0}])
+    assert p.get("kept") == ["rule", "card"]
+    assert [u["id"] for u in p["unpin"]] == ["free"]
+
+
 def test_hand_off_keeps_its_pin_until_the_pickup_unpins_it():
     sessions = [chat("h", "handed off: y", pinned=True)]
     log = [{"action": "pin", "target": "h", "at": 1.0},

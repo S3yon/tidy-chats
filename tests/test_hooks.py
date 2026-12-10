@@ -873,6 +873,27 @@ def test_sweep_log_counts_finished_chats_held_by_an_open_one():
     assert sweep["held_sections"] == {"Video & web": 1}
 
 
+def test_sweep_row_lists_unpin_and_kept_ids():
+    # What the sidebar showed: the unpins the plan asked for (at most 25) and the finished
+    # chats it left pinned, so a judge can check them without its own chat list.
+    state.save_rules([{"kind": "keep_pinned", "match": "title_word", "value": "atlas"}])
+    state.log_action({"action": "handoff", "target": "local_card", "chat": "local_card", "at": T0 - 50})
+    settle_first_turn()
+    stop()  # takes the lock
+    pinned_done = {"cwd": "/w", "isArchived": False, "isRunning": False, "lastActivityAt": iso(2),
+                   "pinned": True, "group": {"id": "cg-1", "name": "System"}}
+    rows = json.loads(sessions_json())
+    rows += [dict(pinned_done, sessionId="local_d%02d" % i, title="done: Task %d" % i) for i in range(30)]
+    rows += [dict(pinned_done, sessionId="local_atlas", title="done: Atlas v14"),
+             dict(pinned_done, sessionId="local_card", title="handed off: Deck"),
+             dict(pinned_done, sessionId="local_busy", title="done: Busy", isRunning=True)]
+    tool("mcp__ccd_session_mgmt__list_sessions", {"limit": 200}, json.dumps(rows))
+    sweep = [e for e in state.read_log() if e["action"] == "sweep"][-1]
+    assert sweep["unpin"] == 30
+    assert sweep.get("unpin_ids") == ["local_d%02d" % i for i in range(25)]
+    assert sorted(sweep.get("kept_ids") or []) == ["local_atlas", "local_card"]
+
+
 def test_sweep_row_has_version():
     settle_first_turn()
     stop()

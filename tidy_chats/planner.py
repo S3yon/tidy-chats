@@ -178,9 +178,15 @@ def make_plan(sessions, *, now, self_id, rules, log, opts, self_parent=None):
                if sid in chosen and not (_nested(c) and c["startedBy"] in chosen)]
 
     kept = _kept_pins(log or [])
-    unpin = [{"id": sid, "title": c.get("title") or ""} for sid, c in by_id.items()
-             if c.get("pinned") and sid != self_id and not c.get("isRunning") and sid not in kept
-             and is_finished_title(c.get("title")) and not _any_rule(rules, "keep_pinned", c)]
+    unpin, kept_ids = [], []  # finished chats still pinned: unpin them, or leave them (logged)
+    for sid, c in by_id.items():
+        if (not c.get("pinned") or sid == self_id or c.get("isRunning")
+                or not is_finished_title(c.get("title"))):
+            continue
+        if sid in kept or _any_rule(rules, "keep_pinned", c):
+            kept_ids.append(sid)
+        else:
+            unpin.append({"id": sid, "title": c.get("title") or ""})
 
     file_ = []
     for sid, c in by_id.items():
@@ -206,8 +212,8 @@ def make_plan(sessions, *, now, self_id, rules, log, opts, self_parent=None):
             seen_groups.add(g["id"])
             sections.append({"id": g["id"], "name": g.get("name") or ""})
 
-    return {"archive": archive, "unpin": unpin, "file": file_, "sections": sections, "held": held,
-            "overrides": find_overrides(by_id, log or []), "checked": len(live)}
+    return {"archive": archive, "unpin": unpin, "kept": kept_ids, "file": file_, "sections": sections,
+            "held": held, "overrides": find_overrides(by_id, log or []), "checked": len(live)}
 
 
 def _kept_pins(log):

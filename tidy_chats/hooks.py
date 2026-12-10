@@ -377,6 +377,8 @@ def _plan_swap(cid, inp, resp, env, now, parent=None):
     state.log_action({"action": "sweep", "version": __version__, "chat": cid,
                       "checked": plan["checked"], "archive": len(plan["archive"]),
                       "unpin": len(plan["unpin"]), "file": len(plan["file"]),
+                      "unpin_ids": [u["id"] for u in plan["unpin"][:notes.CAP]],
+                      "kept_ids": plan["kept"],
                       "finished_idle_hours": opts["finished_idle_hours"],
                       "sweep_hours": opts["sweep_hours"], **_held_counts(plan["held"])})
     return {"hookSpecificOutput": {"hookEventName": "PostToolUse",
