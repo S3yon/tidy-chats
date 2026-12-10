@@ -109,7 +109,7 @@ def _prompt(cid, payload, now):
     if not automated:  # the user wrote here: open work is pinned and not done (his ask 2026-11-16)
         st["handed_off"] = False  # only the user's own prompt ends a hand-off; app turns keep it
         rename = _done_known(cid, st)
-        pin = not (_pin_known(cid, st) or _user_unpinned(cid))
+        pin = not _pin_known(cid, st)
         if rename or pin:
             note = notes.working_note(pin=pin, rename=rename)
         st["done"] = False
@@ -145,14 +145,6 @@ def _pin_known(cid, st):
     if e is not None:
         return e.get("action") == "pin"
     return bool(st.get("pinned"))
-
-
-def _user_unpinned(cid):
-    """The newest pin or unpin of this chat is the user's own unpin, asked for in this chat: never
-    ask to pin it again. Another chat's unpin (a pick-up's) still lets the chat re-pin."""
-    e = _latest(cid, ("pin", "unpin"))
-    return (e is not None and e.get("action") == "unpin" and e.get("by") == "user"
-            and e.get("chat") in (None, "", cid))
 
 
 def _done_known(cid, st):

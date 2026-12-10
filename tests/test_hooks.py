@@ -261,12 +261,17 @@ def test_side_session_note_after_reminders_is_automated():
     assert not state.load_chat(ME).get("pin_asked")
 
 
-def test_user_unpinned_chat_not_asked_to_pin():
+def test_self_finish_then_user_prompt_asks_to_pin():
+    # "by": "user" only means the keeper sent no note that turn: every such unpin in the real log
+    # is a chat finishing itself, and he wants it pinned again when he writes in it (2026-11-16).
     settle_first_turn()
-    run("UserPromptSubmit", {"prompt": "unpin this chat"}, now=T0 + 10)
-    tool("mcp__ccd_sidebar__set_pinned", {"session_id": "self", "pinned": False}, now=T0 + 11)
-    assert run("UserPromptSubmit", {"prompt": "next step"}, now=T0 + 20) == {}
-    assert not state.load_chat(ME).get("pin_asked")
+    run("UserPromptSubmit", {"prompt": "finish it"}, now=T0 + 10)
+    tool("mcp__ccd_session_mgmt__set_session_title", {"session_id": "self", "title": "done: Build"},
+         now=T0 + 11)
+    tool("mcp__ccd_sidebar__set_pinned", {"session_id": "self", "pinned": False}, now=T0 + 12)
+    assert [e["by"] for e in state.read_log() if e["action"] in ("rename_done", "unpin")] == ["user"] * 2
+    note = ctx(run("UserPromptSubmit", {"prompt": "one more thing"}, now=T0 + 20))
+    assert PIN in note and DROP_DONE in note
 
 
 def test_stop_reminds_a_missed_pin_once():
