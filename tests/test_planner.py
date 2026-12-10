@@ -185,7 +185,7 @@ def test_pin_made_after_the_done_rename_is_kept():
     log = [{"action": "pin", "target": "f", "at": 1.0},
            {"action": "rename_done", "target": "d", "at": 2.0},
            {"action": "unpin", "target": "d", "at": 3.0},
-           {"action": "pin", "target": "d", "at": 4.0},
+           {"action": "pin", "target": "d", "at": 4.0, "by": "user"},
            {"action": "rename_done", "target": "f", "at": 5.0}]
     p = plan([chat("d", "done: x", pinned=True), chat("f", "done: y", pinned=True)], log=log)
     assert [u["id"] for u in p["unpin"]] == ["f"]
@@ -240,6 +240,36 @@ def test_pickup_row_is_not_an_action_to_undo():
 
 def test_user_pin_after_pickup_rename_is_kept():
     log = PICKED_UP_AFTER_SELF_PIN + [{"action": "pin", "target": X, "chat": Y, "by": "user", "at": 5.0}]
+    assert unpinned(log) == []
+
+
+OWN_DONE_AFTER_PICKUP = [  # local_4e2b2e50, 2026-12-01: picked up, reopened, then finished itself
+    {"action": "handoff", "target": X, "chat": X, "at": 1.0},
+    {"action": "rename_done", "target": X, "chat": Y, "by": "keeper", "at": 2.0},
+    {"action": "unpin", "target": X, "chat": Y, "by": "keeper", "at": 3.0},
+    {"action": "rename", "target": X, "chat": X, "by": "keeper", "at": 4.0},
+    {"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 5.0},
+    {"action": "rename_done", "target": X, "chat": X, "by": "keeper", "at": 6.0},
+    {"action": "unpin", "target": X, "chat": X, "by": "keeper", "at": 7.0},
+    {"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 8.0}]
+
+
+def test_keeper_self_pin_after_own_done_without_handoff():
+    assert unpinned(OWN_DONE_AFTER_PICKUP) == [X]
+    short = [HANDED[0], {"action": "unpin", "target": X, "chat": X, "by": "keeper", "at": 2.0},
+             {"action": "rename_done", "target": X, "chat": X, "by": "keeper", "at": 3.0},
+             {"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 4.0}]
+    assert unpinned(short) == [X]
+
+
+def test_keeper_pin_joins_a_newer_handoff():
+    # Handed off, then renamed itself "handed off:" and re-pinned: the card still lives there.
+    assert unpinned(HANDED + [{"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 3.0}]) == []
+    # Renamed done, then handed off: a keeper re-pin after an unpin joins that newer hand-off.
+    log = [{"action": "rename_done", "target": X, "chat": X, "by": "keeper", "at": 1.0},
+           {"action": "handoff", "target": X, "chat": X, "at": 2.0},
+           {"action": "unpin", "target": X, "chat": X, "by": "keeper", "at": 3.0},
+           {"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 4.0}]
     assert unpinned(log) == []
 
 

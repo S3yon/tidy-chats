@@ -216,27 +216,35 @@ def _kept_pins(log):
     A hand-off keeps its pin while its pick-up card is unclicked. A `pickup` row (the pick-up chat
     found it as its parent) or another chat renaming it done means the pick-up started, so the
     keep ends there: that chat's unpin can be denied and is then never logged. A keeper pin on a
-    done chat joins the hand-off keep; only the user's own pin of a done chat is a deliberate
-    keep. A row without `chat` counts as the chat's own.
+    done chat joins the hand-off keep only when the chat handed off after its last rename; only
+    the user's own pin of a done chat is a deliberate keep. A row without `chat` counts as the
+    chat's own.
     """
     done, handoff, kept = set(), set(), set()
+    newer = set()  # handed off after its last rename
     for e in log:
         if not isinstance(e, dict) or not e.get("target"):
             continue
         t, action = e["target"], e.get("action")
         if action == "rename_done":
             done.add(t)
+            newer.discard(t)
             if e.get("chat") and e["chat"] != t:
                 handoff.discard(t)
         elif action == "rename":
             done.discard(t)
+            newer.discard(t)
         elif action == "handoff":
             handoff.add(t)
+            newer.add(t)
         elif action == "pickup":
             if e.get("chat") and e["chat"] != t:
                 handoff.discard(t)
         elif action == "pin" and t in done:
-            (kept if e.get("by") == "user" else handoff).add(t)
+            if e.get("by") == "user":
+                kept.add(t)
+            elif t in newer:
+                handoff.add(t)
         elif action in ("unpin", "archive"):
             handoff.discard(t)
             kept.discard(t)
