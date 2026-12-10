@@ -182,7 +182,9 @@ def test_reopen_note_after_done():
 AUTOMATED = ['<side-sessions-event>\nSession "tests" ended its turn: done.\n</side-sessions-event>',
              'Another Claude session sent a message:\n<cross-session-message from="local_x">bug</cross-session-message>',
              '<ci-monitor-event pr="12">checks failed</ci-monitor-event>',
-             '<task-notification>agent finished</task-notification>']
+             '<task-notification>agent finished</task-notification>',
+             'Another Claude session sent a message:\n<agent-message from="a1b2c3d4e5f6a7b8c">\n'
+             '[Subagent hand-back] The report follows:\n  Done.\n</agent-message>']
 
 
 def test_automated_turn_does_not_reopen_a_done_chat():
@@ -419,13 +421,72 @@ def test_handed_off_survives_automated_turn():
         assert stop() == {}
 
 
-def test_user_prompt_after_handoff_resets_handed_off():
+# The two isMeta prompt shapes another session's message arrives in (ids and text invented;
+# tags, attributes and layout as the app sends them).
+HANDBACK = ('Another Claude session sent a message:\n<agent-message from="a0b1c2d3e4f5a6b7c">\n'
+            '[Subagent hand-back] The text below is the final report of a subagent this session '
+            'delegated to. The report follows:\n  ## Review: lens two\n  \n  All six reviews are '
+            'saved.\n</agent-message>\n\nThat "other Claude session" is an agent working inside '
+            'this same session, so this was not typed by your user.')
+PEER = ('Another Claude session sent a message:\n<cross-session-message '
+        'from="local_0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d" from-name="Pick up: deck polish, build v1">\n'
+        'His feedback on draft 1: fold it into your polish.\n</cross-session-message>\n\n'
+        'This came from another Claude session, not typed by the user.')
+
+
+def handed_off_chat():
     state_sweep_recent()
     settle_first_turn()
     tool("mcp__ccd_session__start_session", {"title": "Pick up: tidy-chats", "prompt": "p"})
-    run("UserPromptSubmit", {"prompt": REMINDED})
-    run("UserPromptSubmit", {"prompt": "one more fix"})
-    assert "done: " in ctx(tool(WRAP, {"recap": "Fixed."}))
+
+
+def test_agent_message_handback_is_automated():
+    handed_off_chat()
+    assert run("UserPromptSubmit", {"prompt": HANDBACK}) == {}
+    assert state.load_chat(ME)["handed_off"] is True
+
+
+def test_cross_session_message_with_first_line_is_automated():
+    handed_off_chat()
+    assert run("UserPromptSubmit", {"prompt": PEER}) == {}
+    assert state.load_chat(ME)["handed_off"] is True
+
+
+def test_real_handback_after_pickup_card_no_finish_note():
+    # Chat local_4d8555c0, 2026-12-09 22:34-22:39 (ids and text invented): a pick-up chat made its
+    # own pick-up card and ended the turn; a subagent's hand-back woke it, and its wrap_up got the
+    # finish note ("rename done:, unpin") instead of keeping the hand-off.
+    state_sweep_recent()
+    run("UserPromptSubmit", {"prompt": PICKUP_PROMPT})
+    nested = json.dumps({"sessionId": ME, "title": "Pick up: deck plan", "group": {"id": "cg-1"},
+                         "parentSessionId": "local_p", "detached": False, "pinned": False})
+    tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, nested)
+    tool("mcp__ccd_session_mgmt__detach_session", {"session_id": "self"})
+    tool("mcp__ccd_sidebar__set_pinned", {"session_id": "self", "pinned": True})
+    run("UserPromptSubmit", {"prompt": "Run the six reviews, then hand off."}, now=T0 + 60)
+    card = {"initiation": "own_initiative", "context": "fresh", "title": "Pick up: deck plan v2 and build",
+            "prompt": "Pick up: deck plan v2, then build. Read the handoff section first."}
+    proposed = [{"type": "text", "text": 'Proposed "Pick up: deck plan v2 and build" (task_id: '
+                 'task_0a1b2c3d). The user sees a card and nothing runs until they start it.'}]
+    assert tool("mcp__ccd_session__start_session", card, proposed, now=T0 + 100) == {}
+    boxless = [{"type": "text", "text": "Nothing is pending, so the app draws no box; the recap is "
+                "the session's status."}]
+    assert tool(WRAP, {"recap": "The plan is reviewed; a pick-up card is ready."}, boxless,
+                now=T0 + 110) == {}
+    assert stop(now=T0 + 120, last='Click the "Pick up: deck plan v2 and build" card to keep going.') == {}
+    assert run("UserPromptSubmit", {"prompt": HANDBACK}, now=T0 + 400) == {}
+    assert tool(WRAP, {"recap": "All six reviews are in and saved for the pick-up."}, boxless,
+                now=T0 + 420) == {}
+    assert stop(now=T0 + 421, last="The last review is saved where the pick-up will read it.") == {}
+
+
+def test_user_text_after_reminders_is_not_automated():
+    # His own words often follow the reminder blocks ("Why is this still pinned?").
+    handed_off_chat()
+    tool("mcp__ccd_session_mgmt__set_session_title", {"session_id": "self", "title": "handed off: Build"})
+    prompt = REMINDED.split("<side-sessions-event>")[0] + "Why is this still pinned?"
+    assert "working in this chat" in ctx(run("UserPromptSubmit", {"prompt": prompt}))
+    assert state.load_chat(ME)["handed_off"] is False
 
 
 def test_other_side_session_does_not_count_as_handoff():

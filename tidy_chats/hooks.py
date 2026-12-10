@@ -14,9 +14,10 @@ OVERDUE_FOR_BIG = 24 * 3600
 MAX_HINTS = 3
 SAMPLE_MAX = 4000
 FULL_LIST = 200
-# A turn the app started, not the user: another chat's message, a side session ending, CI, a task.
-AUTOMATED = re.compile(r"\A\s*(?:[^<\n]{0,80}\n\s*)?<(?:cross-session-message|side-sessions-event|"
-                       r"ci-monitor-event|task-notification)\b")
+# A turn the app started, not the user: another chat's message, a subagent's hand-back, a side
+# session ending, CI, a task. The app's messages may open with one short line before the tag.
+AUTOMATED = re.compile(r"\A\s*(?:[^<\n]{0,80}\n\s*)?<(?:cross-session-message|agent-message|"
+                       r"side-sessions-event|ci-monitor-event|task-notification)\b")
 # Real side-session notes start with a few of these before the event tag.
 REMINDERS = re.compile(r"\A(?:\s*<system-reminder\b[^>]*>.*?</system-reminder>)*", re.S)
 # A first prompt that picks up another chat's work: names a handoff, or a line starts "Pick up".
