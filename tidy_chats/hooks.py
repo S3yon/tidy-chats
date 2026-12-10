@@ -295,9 +295,11 @@ def _post_tool(cid, payload, env, now):
                     st["title_at"] = now
                     st["done"] = planner.is_finished_title(info["title"])
                 parent = info.get("parentSessionId")
-                if st.get("pickup") and isinstance(parent, str) and parent and not st.get("pickup_logged"):
+                if (st.get("pickup") and isinstance(parent, str) and parent and not st.get("pickup_logged")
+                        and _latest(parent, ("handoff",)) is not None):
                     # The pick-up started: the chat it continues no longer keeps its pin for the
-                    # card, and the sweep unpins it if this chat's own unpin is denied.
+                    # card, and the sweep unpins it if this chat's own unpin is denied. Only a
+                    # parent that handed off: a brief that merely names a handoff file is no pick-up.
                     st["pickup_logged"] = True
                     state.log_action({"action": "pickup", "target": parent, "chat": cid, "at": now})
     elif short == "list_sessions":

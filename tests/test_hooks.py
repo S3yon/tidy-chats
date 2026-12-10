@@ -365,6 +365,7 @@ def test_pickup_stop_reminds_once_when_still_nested():
 
 def test_get_session_in_pickup_logs_pickup_row():
     # The pick-up started, so the sweep may unpin the chat it continues if that unpin is denied.
+    state.log_action({"action": "handoff", "target": "local_p", "chat": "local_p", "at": T0 - 50})
     run("UserPromptSubmit", {"prompt": PICKUP_PROMPT})
     nested = json.dumps({"sessionId": ME, "group": {"id": "cg-1", "name": "S"},
                          "parentSessionId": "local_p", "detached": False})
@@ -378,6 +379,7 @@ def test_get_session_in_pickup_logs_pickup_row():
 
 
 def test_pickup_row_when_already_detached_and_only_for_pickups():
+    state.log_action({"action": "handoff", "target": "local_p", "chat": "local_p", "at": T0 - 50})
     run("UserPromptSubmit", {"prompt": PICKUP_PROMPT})
     detached = json.dumps({"sessionId": ME, "parentSessionId": "local_p", "detached": True})
     tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, detached)
@@ -450,6 +452,16 @@ def test_handed_off_survives_automated_turn():
         assert run("UserPromptSubmit", {"prompt": prompt}) == {}
         assert tool(WRAP, {"recap": "Side session done."}) == {}
         assert stop() == {}
+
+
+def test_no_pickup_row_when_the_parent_never_handed_off():
+    # A side session whose brief only mentions a handoff file is no pick-up: its parent never
+    # handed off, and a pickup row would count that open chat as finished.
+    run("UserPromptSubmit", {"prompt": "Fix the deck page. Leave notes in logs/handoff.md."})
+    side = json.dumps({"sessionId": ME, "parentSessionId": "local_p", "detached": False})
+    tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, side)
+    assert state.load_chat(ME).get("pickup") is True
+    assert [e for e in state.read_log() if e["action"] == "pickup"] == []
 
 
 # The two isMeta prompt shapes another session's message arrives in (ids and text invented;
