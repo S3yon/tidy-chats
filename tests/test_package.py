@@ -3,6 +3,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from tidy_chats import config
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,6 +84,16 @@ def test_routine_option_promises_only_what_the_planner_does():
     p = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
     assert "never pinned" not in p["userConfig"]["routine_titles"]["description"]
     assert "never pinned" not in (ROOT / "README.md").read_text()
+
+
+def test_keeper_imports_under_system_python():
+    # Hooks run as plain python3; on macOS that can be the system 3.9.
+    py = Path("/usr/bin/python3")
+    if not py.exists():
+        pytest.skip("no /usr/bin/python3")
+    r = subprocess.run([str(py), "-c", "import tidy_chats.hooks, tidy_chats.cli"], cwd=str(ROOT),
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
 
 
 def test_init_version_matches_plugin():
