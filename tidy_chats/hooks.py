@@ -7,7 +7,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, config, notes, planner, state
+from . import config, notes, planner, state
 
 BIG_TRANSCRIPT = 4 * 1024 * 1024
 OVERDUE_FOR_BIG = 24 * 3600
@@ -42,6 +42,15 @@ def handle(event, payload, env, now):
     except Exception:  # never block the chat
         _log_error(event)
         return {}
+
+
+def plugin_version():
+    """The version in .claude-plugin/plugin.json, the one place it is bumped."""
+    try:
+        path = Path(__file__).resolve().parent.parent / ".claude-plugin" / "plugin.json"
+        return json.loads(path.read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def _log_error(event):
@@ -376,7 +385,7 @@ def _plan_swap(cid, inp, resp, env, now, parent=None):
     waiting = _update_ideas(plan["overrides"], now)
     text = notes.render_plan(plan, archive_mode=opts["archive"], ideas_waiting=waiting,
                              now=datetime.fromtimestamp(now, timezone.utc))
-    state.log_action({"action": "sweep", "version": __version__, "chat": cid,
+    state.log_action({"action": "sweep", "version": plugin_version(), "chat": cid,
                       "checked": plan["checked"], "archive": len(plan["archive"]),
                       "unpin": len(plan["unpin"]), "file": len(plan["file"]),
                       "unpin_ids": [u["id"] for u in plan["unpin"][:notes.CAP]],

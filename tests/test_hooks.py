@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-import tidy_chats
 from tidy_chats import config, hooks, state
 
 T0 = 1_763_200_000.0  # a fixed "now"
@@ -911,4 +911,5 @@ def test_sweep_row_has_version():
     stop()
     tool("mcp__ccd_session_mgmt__list_sessions", {"limit": 200}, sessions_json())
     sweep = [e for e in state.read_log() if e["action"] == "sweep"][-1]
-    assert sweep["version"] == tidy_chats.__version__
+    plugin = json.loads((Path(__file__).resolve().parent.parent / ".claude-plugin" / "plugin.json").read_text())
+    assert sweep["version"] == plugin["version"]

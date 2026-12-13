@@ -96,6 +96,9 @@ def test_keeper_imports_under_system_python():
     assert r.returncode == 0, r.stderr
 
 
-def test_init_version_matches_plugin():
+def test_version_lives_only_in_plugin_json():
+    # One place to bump (plus the marketplace entry, checked above): the hooks read plugin.json.
     import tidy_chats
-    assert tidy_chats.__version__ == load(".claude-plugin/plugin.json")["version"]
+    from tidy_chats import hooks
+    assert not hasattr(tidy_chats, "__version__")
+    assert hooks.plugin_version() == load(".claude-plugin/plugin.json")["version"]
