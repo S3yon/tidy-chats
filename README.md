@@ -82,6 +82,12 @@ claude plugin validate .
 State lives in the plugin data folder (`${CLAUDE_PLUGIN_DATA}`); `TIDY_CHATS_DATA` overrides it.
 `keeper.py debug on` saves samples of the sidebar tool calls to `samples/` there.
 
+A marketplace added from a local folder (a `directory` source) runs this working tree, not the
+installed copy: an edit is live in every desktop chat as soon as it is saved, and the version and
+commit in `installed_plugins.json` don't show what runs. Edit in a separate worktree and
+fast-forward this tree only at a commit whose tests pass. The `version` on sweep rows (read from
+`plugin.json`) and rows only new code writes (such as `reopen`) show what ran.
+
 ## Status
 v0.1.10: running live in the desktop app since 2026-11-16. Seen working in real chats: the
 first-turn and pick-up notes (a pick-up renamed the old chat `done: `, unpinned it, detached,
