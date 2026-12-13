@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from tidy_chats import config, hooks, state
+from tidy_chats import config, hooks, planner, state
 
 T0 = 1_763_200_000.0  # a fixed "now"
 ME = "local_me"
@@ -530,6 +530,61 @@ def test_user_text_after_reminders_is_not_automated():
     prompt = REMINDED.split("<side-sessions-event>")[0] + "Why is this still pinned?"
     assert "working in this chat" in ctx(run("UserPromptSubmit", {"prompt": prompt}))
     assert state.load_chat(ME)["handed_off"] is False
+
+
+# --- his message in a chat another chat picked up (review round 1) ---------
+
+def reopens():
+    return [e for e in state.read_log() if e["action"] == "reopen"]
+
+
+def picked_up_chat(row="pickup"):
+    handed_off_chat()
+    state.log_action({"action": row, "target": ME, "chat": OTHER, "by": "keeper", "at": T0 + 50})
+
+
+def test_his_prompt_in_a_picked_up_chat_logs_reopen():
+    # The sweep plans "rename done: + unpin" for a picked-up chat; his own message there makes it
+    # open work again, so the sweep and pin-outcome leave it alone (local_da9135cb).
+    picked_up_chat()
+    assert ME in planner.picked_up(state.read_log())
+    run("UserPromptSubmit", {"prompt": "Start it"}, now=T0 + 60)
+    assert reopens() == [{"action": "reopen", "target": ME, "chat": ME, "by": "user", "at": T0 + 60}]
+    assert state.load_chat(ME)["reopened"] is True
+    assert ME not in planner.picked_up(state.read_log())
+    run("UserPromptSubmit", {"prompt": "and one more fix"}, now=T0 + 70)
+    assert len(reopens()) == 1
+    assert state.load_chat(ME)["reopened"] is False
+
+
+def test_his_prompt_after_another_chat_renamed_it_done_logs_reopen():
+    picked_up_chat("rename_done")
+    run("UserPromptSubmit", {"prompt": "Clicked it"}, now=T0 + 60)
+    assert [e["target"] for e in reopens()] == [ME]
+
+
+def test_app_and_peer_prompts_never_reopen():
+    picked_up_chat()
+    for prompt in AUTOMATED + [REMINDED, HANDBACK, PEER]:
+        run("UserPromptSubmit", {"prompt": prompt}, now=T0 + 60)
+    assert reopens() == []
+    assert not state.load_chat(ME).get("reopened")
+
+
+def test_no_reopen_in_a_chat_nobody_picked_up():
+    handed_off_chat()
+    state.log_action({"action": "pickup", "target": ME, "chat": ME, "at": T0 + 50})
+    run("UserPromptSubmit", {"prompt": "Start it"}, now=T0 + 60)
+    assert reopens() == []
+
+
+def test_no_reopen_in_a_chat_he_keeps_pinned():
+    # local_a94c33f2 keeps its behaviour: his keep_pinned rule, no reopen row, no finish note.
+    state.save_rules([{"kind": "keep_pinned", "match": "session", "value": ME}])
+    picked_up_chat()
+    run("UserPromptSubmit", {"prompt": "Start it"}, now=T0 + 60)
+    assert reopens() == []
+    assert not state.load_chat(ME).get("reopened")
 
 
 def test_other_side_session_does_not_count_as_handoff():

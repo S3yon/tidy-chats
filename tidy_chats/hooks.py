@@ -117,6 +117,7 @@ def _prompt(cid, payload, now):
     note = None
     if not automated:  # the user wrote here: open work is pinned and not done (his ask 2026-11-16)
         st["handed_off"] = False  # only the user's own prompt ends a hand-off; app turns keep it
+        st["reopened"] = _reopen(cid, st, payload, now)
         rename = _done_known(cid, st)
         pin = not _pin_known(cid, st)
         if rename or pin:
@@ -126,6 +127,15 @@ def _prompt(cid, payload, now):
     st["noted"] = bool(note)
     state.save_chat(cid, st)
     return _ctx("UserPromptSubmit", note) if note else {}
+
+
+def _reopen(cid, st, payload, now):
+    """His message landed in a chat another chat picked up: logged, so the sweep leaves it open.
+    A chat his keep_pinned rule covers keeps its pin and is never closed for him."""
+    if cid not in planner.picked_up(state.read_log(), renamed=True) or _keep_pin(cid, st, payload):
+        return False
+    state.log_action({"action": "reopen", "target": cid, "chat": cid, "by": "user", "at": now})
+    return True
 
 
 def _latest(cid, kinds):
