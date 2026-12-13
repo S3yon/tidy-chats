@@ -14,7 +14,12 @@ normal chat turns. No scheduled job.
   chat starts, so Pinned always shows the next click. The keep also ends when its `handoff` row
   rolls out of the 2000-row action log (about two weeks).
 - **Pick-up row:** the first time a pick-up chat reads its own session, it logs a `pickup` row
-  for the chat it continues; the sweep then unpins that chat if the pick-up's unpin was denied.
+  for the chat it continues; the sweep then unpins that chat if the pick-up's unpin was denied,
+  and renames it `done: ` first if the pick-up never did.
+- **Reopen row:** your own message in a chat another chat picked up logs a `reopen` row, so the
+  sweep leaves it open. If that turn ends without a question (a reply about the card, such as
+  "Start it"), the chat gets its finish steps again. A chat your `keep_pinned` rule covers is
+  never reopened this way.
 - **Archive:** every few hours one chat runs a sweep that archives finished chats idle 24 h+,
   any chat idle 14 days+, and routine runs idle 1 h+.
 - **Learning:** when you undo something it did (re-pin, move, unarchive), it proposes a rule.
@@ -89,7 +94,7 @@ fast-forward this tree only at a commit whose tests pass. The `version` on sweep
 `plugin.json`) and rows only new code writes (such as `reopen`) show what ran.
 
 ## Status
-v0.1.10: running live in the desktop app since 2026-11-16. Seen working in real chats: the
+v0.1.11: running live in the desktop app since 2026-11-16. Seen working in real chats: the
 first-turn and pick-up notes (a pick-up renamed the old chat `done: `, unpinned it, detached,
 filed and pinned itself before its first reply), the finish steps, and a sweep from a Stop
 (107 chats checked: 1 archived, 1 unpinned). The live run found three bugs, each fixed
@@ -107,7 +112,10 @@ stayed pinned that way); unpins come first in the plan, in their own response; s
 notes that start with reminder blocks no longer ask a chat to pin itself; a turn the app
 started after a hand-off (a subagent's hand-back too) no longer asks the chat to finish; a
 started pick-up ends the old chat's pin; each sweep row records the plugin version, the unpins it
-planned and the finished chats it left pinned.
+planned and the finished chats it left pinned. 0.1.11: a sweep renames `done: ` and unpins a
+picked-up chat its pick-up never renamed (15 of 141 pick-ups in 14 days had stayed pinned that
+way); your own message in a picked-up chat logs a `reopen` row the sweep respects; a reopened
+chat whose turn ends without a question finishes again; the version lives only in `plugin.json`.
 
 ## License
 MIT
