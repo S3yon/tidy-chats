@@ -284,6 +284,53 @@ def test_keeper_pin_joins_a_newer_handoff():
     assert unpinned(log) == []
 
 
+# Review round 1, real miss 1: 15 of 141 pick-ups in 14 days never renamed the chat they
+# continue, so it kept its "Pick up: ..." title and its pin, and no sweep planned anything.
+NEVER_RENAMED = [{"action": "handoff", "target": X, "chat": X, "at": 1.0},
+                 {"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 2.0},
+                 {"action": "pickup", "target": X, "chat": Y, "at": 3.0}]
+
+
+def picked_plan(log, rules=(), title="Pick up: deck plan"):
+    return plan([chat(X, title, pinned=True)], rules=rules, log=log)
+
+
+def test_pickup_that_never_renamed_its_chat_plans_rename_and_unpin():
+    p = picked_plan(NEVER_RENAMED)
+    assert p["unpin"] == [{"id": X, "title": "Pick up: deck plan", "rename": True}]
+    assert p["kept"] == []
+
+
+def test_reopened_pickup_is_left_alone():
+    # He wrote in the old chat after the pick-up (local_da9135cb): open work, not a miss.
+    for row in ({"action": "reopen", "target": X, "chat": X, "by": "user", "at": 4.0},
+                {"action": "rename", "target": X, "chat": X, "by": "keeper", "at": 4.0},
+                {"action": "handoff", "target": X, "chat": X, "at": 4.0}):
+        p = picked_plan(NEVER_RENAMED + [row])
+        assert (p["unpin"], p["kept"]) == ([], []), row
+    again = NEVER_RENAMED + [{"action": "reopen", "target": X, "chat": X, "by": "user", "at": 4.0},
+                             {"action": "handoff", "target": X, "chat": X, "at": 5.0},
+                             {"action": "pickup", "target": X, "chat": "local_z", "at": 6.0}]
+    assert [u["id"] for u in picked_plan(again)["unpin"]] == [X]
+
+
+def test_picked_up_chat_the_user_keeps_pinned_is_kept():
+    # local_a94c33f2: his keep_pinned rule wins over any pick-up.
+    rules = [{"kind": "keep_pinned", "match": "session", "value": X}]
+    p = picked_plan(NEVER_RENAMED, rules=rules)
+    assert (p["unpin"], p["kept"]) == ([], [X])
+
+
+def test_own_pickup_row_or_a_plain_chat_plans_nothing():
+    own = [{"action": "pickup", "target": X, "chat": X, "at": 3.0}]
+    assert picked_plan(own)["unpin"] == []
+    assert picked_plan([])["unpin"] == []
+    assert picked_plan([{"action": "pickup", "target": X, "chat": Y, "at": 3.0}],
+                       title="Open work")["unpin"] == [{"id": X, "title": "Open work", "rename": True}]
+    assert plan([chat(X, "Pick up: deck plan", pinned=True, isRunning=True)],
+                log=NEVER_RENAMED)["unpin"] == []
+
+
 def test_unfiled_top_level_only():
     sessions = [chat("loose", "Loose", group=None),
                 chat("nested", "Nested", group=None, startedBy="loose"),

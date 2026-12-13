@@ -178,15 +178,20 @@ def make_plan(sessions, *, now, self_id, rules, log, opts, self_parent=None):
                if sid in chosen and not (_nested(c) and c["startedBy"] in chosen)]
 
     kept = _kept_pins(log or [])
+    picked = picked_up(log or [])
     unpin, kept_ids = [], []  # finished chats still pinned: unpin them, or leave them (logged)
     for sid, c in by_id.items():
-        if (not c.get("pinned") or sid == self_id or c.get("isRunning")
-                or not is_finished_title(c.get("title"))):
+        if not c.get("pinned") or sid == self_id or c.get("isRunning"):
+            continue
+        finished = is_finished_title(c.get("title"))
+        if not finished and sid not in picked:
             continue
         if sid in kept or _any_rule(rules, "keep_pinned", c):
             kept_ids.append(sid)
-        else:
+        elif finished:
             unpin.append({"id": sid, "title": c.get("title") or ""})
+        else:  # its pick-up started but never renamed it
+            unpin.append({"id": sid, "title": c.get("title") or "", "rename": True})
 
     file_ = []
     for sid, c in by_id.items():
@@ -255,6 +260,25 @@ def _kept_pins(log):
             handoff.discard(t)
             kept.discard(t)
     return kept | handoff
+
+
+def picked_up(log, renamed=False):
+    """Chats another chat picked up, with nothing since: no reopen, rename or new hand-off.
+
+    A `pickup` row by another chat counts; with `renamed`, so does another chat's done rename.
+    Log order is time order. A row without `chat` counts as the chat's own.
+    """
+    last = {}
+    for e in log:
+        if not isinstance(e, dict) or not e.get("target"):
+            continue
+        t, action = e["target"], e.get("action")
+        if action in ("pickup", "rename_done"):
+            other = bool(e.get("chat")) and e["chat"] != t
+            last[t] = other and (action == "pickup" or renamed)
+        elif action in ("reopen", "rename", "handoff"):
+            last[t] = False
+    return {t for t, v in last.items() if v}
 
 
 def find_overrides(by_id, log):

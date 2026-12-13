@@ -161,6 +161,13 @@ def _items(rows, fmt):
     return lines
 
 
+def _unpin_item(u):
+    line = '- %s "%s"' % (u["id"], _trim(u.get("title")))
+    if u.get("rename"):  # its pick-up started but never renamed it
+        line += ' (first set_session_title "done: %s")' % " ".join(str(u.get("title") or "").split())
+    return line
+
+
 REASONS = {"finished": "finished, idle", "idle": "idle for days", "routine": "routine run"}
 
 
@@ -178,7 +185,7 @@ def render_plan(plan, *, archive_mode, ideas_waiting, now):
     if unpin:  # batched with archives, unpins came back with no verdict and the pins stayed
         out.append("Unpin with set_pinned false; send these set_pinned calls in their own response, "
                    "before any archive:")
-        out += _items(unpin, lambda u: '- %s "%s"' % (u["id"], _trim(u.get("title"))))
+        out += _items(unpin, _unpin_item)
     if archive:
         if archive_mode == "ask":
             out.append("Archive: ask the user one yes/no question (AskUserQuestion) to archive these "

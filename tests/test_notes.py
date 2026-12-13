@@ -162,3 +162,12 @@ def test_render_plan_unpins_first_in_own_response():
         t = notes.render_plan(p, archive_mode=mode, ideas_waiting=0, now=NOW)
         assert t.index("local_b") < t.index("local_a")
         assert "set_pinned calls in their own response, before any archive" in t
+
+
+def test_render_plan_renames_a_picked_up_chat_before_its_unpin():
+    p = empty_plan(unpin=[{"id": "local_b", "title": "done: B"},
+                          {"id": "local_p", "title": "Pick up: deck plan", "rename": True}])
+    t = notes.render_plan(p, archive_mode="auto", ideas_waiting=0, now=NOW)
+    line = next(x for x in t.splitlines() if "local_p" in x)
+    assert 'set_session_title "done: Pick up: deck plan"' in line
+    assert "set_session_title" not in next(x for x in t.splitlines() if "local_b" in x)
