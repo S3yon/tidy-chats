@@ -465,7 +465,8 @@ def _stop(cid, payload, env, now):
         last = str(payload.get("last_assistant_message") or "").rstrip()
         if last.endswith("?"):
             st.update({"finished": False, "waiting": True})
-        elif last and not st.get("saw_wrap_up") and not config.has_wrap_up(env):
+        elif last and (st.get("reopened")  # his reply about a picked-up chat's card ("Start it")
+                       or not (st.get("saw_wrap_up") or config.has_wrap_up(env))):
             st.update({"finished": True, "waiting": False})
 
     note = None

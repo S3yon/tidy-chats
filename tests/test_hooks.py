@@ -585,6 +585,31 @@ def test_no_reopen_in_a_chat_he_keeps_pinned():
     run("UserPromptSubmit", {"prompt": "Start it"}, now=T0 + 60)
     assert reopens() == []
     assert not state.load_chat(ME).get("reopened")
+    assert stop(now=T0 + 70, last="Started it.") == {}
+
+
+def test_his_reply_about_the_card_finishes_the_reopened_chat():
+    # local_c4596617, 2026-12-01 (ids and text invented): the pick-up renamed it done: and unpinned
+    # it; his "start the pick up session" brought the working note, the chat dropped done: and
+    # pinned itself, and the turn ended without wrap_up, so no finish note came: pinned 10 days.
+    handed_off_chat()
+    tool("mcp__ccd_session_mgmt__set_session_title", {"session_id": ME, "title": "done: Build"},
+         now=T0 + 10, CLAUDE_CODE_HOST_SESSION_ID=OTHER)
+    tool("mcp__ccd_sidebar__set_pinned", {"session_id": ME, "pinned": False},
+         now=T0 + 11, CLAUDE_CODE_HOST_SESSION_ID=OTHER)
+    note = ctx(run("UserPromptSubmit", {"prompt": "start the pick up session"}, now=T0 + 20))
+    assert PIN in note and DROP_DONE in note
+    tool("mcp__ccd_session_mgmt__set_session_title", {"session_id": "self", "title": "Build"}, now=T0 + 21)
+    tool("mcp__ccd_sidebar__set_pinned", {"session_id": "self", "pinned": True}, now=T0 + 22)
+    note = ctx(stop(now=T0 + 30, last="Click the pick-up card in the sidebar to start it.")) or ""
+    assert "done: " in note and "set_pinned \"self\" false" in note and "mark_completed" in note
+
+
+def test_reopened_chat_that_asks_a_question_waits():
+    picked_up_chat()
+    run("UserPromptSubmit", {"prompt": "Start it"}, now=T0 + 60)
+    assert stop(now=T0 + 70, last="Want me to start it for you?") == {}
+    assert state.load_chat(ME)["waiting"] is True
 
 
 def test_other_side_session_does_not_count_as_handoff():
