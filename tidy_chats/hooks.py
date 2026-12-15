@@ -272,7 +272,7 @@ def _post_tool(cid, payload, env, now):
             st["handed_off"] = True
             card = TASK_ID.search(_text(resp))
             st["handoff_card"] = card.group(1) if card else None  # the card dismiss_task can withdraw
-            state.log_action({"action": "handoff", "target": cid, "chat": cid})
+            state.log_action({"action": "handoff", "target": cid, "chat": cid, "at": now})
     elif short == "dismiss_task":
         card = st.get("handoff_card")
         if card and inp.get("task_id") == card and _withdrawn(resp):
@@ -332,10 +332,9 @@ def _post_tool(cid, payload, env, now):
                     st["done"] = planner.is_finished_title(info["title"])
                 parent = info.get("parentSessionId")
                 if (st.get("pickup") and isinstance(parent, str) and parent and not st.get("pickup_logged")
-                        and _latest(parent, ("handoff",)) is not None):
+                        and _continues(parent, info.get("title"))):
                     # The pick-up started: the chat it continues no longer keeps its pin for the
-                    # card, and the sweep unpins it if this chat's own unpin is denied. Only a
-                    # parent that handed off: a brief that merely names a handoff file is no pick-up.
+                    # card, and the sweep unpins it if this chat's own unpin is denied.
                     st["pickup_logged"] = True
                     state.log_action({"action": "pickup", "target": parent, "chat": cid, "at": now})
     elif short == "list_sessions":
@@ -344,6 +343,22 @@ def _post_tool(cid, payload, env, now):
             st["noted"] = True
     state.merge_chat(cid, before, st)
     return out
+
+
+def _continues(parent, title):
+    """This chat is the parent's pick-up, not a helper whose brief merely names a handoff file.
+
+    The parent handed off, and this chat still has the card's "Pick up" title, or the parent's
+    newest hand-off came after his last message in it (reopen) and its last rename: a chat he
+    wrote in again starts helpers too, and those briefs often point at the handoff file.
+    """
+    handoff = _latest(parent, ("handoff",))
+    if handoff is None:
+        return False
+    if isinstance(title, str) and title.strip().lower().startswith("pick up"):
+        return True
+    since = _latest(parent, ("reopen", "rename", "rename_done"))
+    return since is None or _at(handoff) > _at(since)
 
 
 def _declined(resp):

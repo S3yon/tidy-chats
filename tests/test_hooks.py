@@ -466,6 +466,69 @@ def test_no_pickup_row_when_the_parent_never_handed_off():
     assert [e for e in state.read_log() if e["action"] == "pickup"] == []
 
 
+# Review round 2, finding 2: P's card was picked up; he wrote in P again (reopen); P started a
+# helper titled "Footer audit" whose brief names logs/handoff.md. The helper's get_session logged
+# a pickup on P, and the next sweep renamed the open chat done: and unpinned it.
+P, PICKER, HELPER = "local_p", "local_y", "local_z"
+SITE_PICKUP = "Pick up: site\nRead logs/handoff.md first."
+
+
+def as_p(name, tool_input, now):
+    tool(name, tool_input, now=now, CLAUDE_CODE_HOST_SESSION_ID=P)
+
+
+def p_hands_off(now):
+    as_p("mcp__ccd_session__start_session", {"title": "Pick up: site", "prompt": "p"}, now)
+
+
+def reads_own_session(cid, title, now, prompt=SITE_PICKUP):
+    run("UserPromptSubmit", {"prompt": prompt}, now=now - 1, CLAUDE_CODE_HOST_SESSION_ID=cid)
+    info = json.dumps({"sessionId": cid, "title": title, "parentSessionId": P, "detached": False})
+    tool("mcp__ccd_session_mgmt__get_session", {"session_id": "self"}, info, now=now,
+         CLAUDE_CODE_HOST_SESSION_ID=cid)
+
+
+def pickup_rows():
+    return [(e["target"], e["chat"]) for e in state.read_log() if e["action"] == "pickup"]
+
+
+def p_picked_up_then_reopened():
+    run("UserPromptSubmit", {"prompt": "Fix the site"}, now=T0, CLAUDE_CODE_HOST_SESSION_ID=P)
+    p_hands_off(T0 + 10)
+    reads_own_session(PICKER, "Pick up: site", T0 + 21)
+    run("UserPromptSubmit", {"prompt": "Back here: also check the footer"}, now=T0 + 100,
+        CLAUDE_CODE_HOST_SESSION_ID=P)
+    as_p("mcp__ccd_session_mgmt__set_session_title", {"session_id": "self", "title": "Fix the site"}, T0 + 101)
+    as_p("mcp__ccd_sidebar__set_pinned", {"session_id": "self", "pinned": True}, T0 + 102)
+
+
+def test_helper_of_a_reopened_chat_logs_no_pickup():
+    p_picked_up_then_reopened()
+    as_p("mcp__ccd_session__start_session", {"title": "Footer audit", "prompt": "p"}, T0 + 110)
+    reads_own_session(HELPER, "Footer audit", T0 + 121,
+                      prompt="Audit the footer. Context is in logs/handoff.md, section 2026-12-14.")
+    assert state.load_chat(HELPER)["pickup"] is True  # its brief names a handoff file
+    assert pickup_rows() == [(P, PICKER)]
+    assert P not in planner.picked_up(state.read_log())
+
+
+def test_pickup_titled_pick_up_logs_after_the_parent_renamed_itself():
+    run("UserPromptSubmit", {"prompt": "Fix the site"}, now=T0, CLAUDE_CODE_HOST_SESSION_ID=P)
+    p_hands_off(T0 + 10)
+    as_p("mcp__ccd_session_mgmt__set_session_title", {"session_id": "self", "title": "handed off: site"},
+         T0 + 12)
+    reads_own_session(PICKER, "Pick up: site", T0 + 21)
+    reads_own_session(HELPER, "pick up: site, part 2", T0 + 31)
+    assert pickup_rows() == [(P, PICKER), (P, HELPER)]
+
+
+def test_renamed_pickup_logs_when_the_handoff_is_newest():
+    p_picked_up_then_reopened()
+    p_hands_off(T0 + 150)
+    reads_own_session(HELPER, "Site footer", T0 + 200)
+    assert pickup_rows() == [(P, PICKER), (P, HELPER)]
+
+
 # The two isMeta prompt shapes another session's message arrives in (ids and text invented;
 # tags, attributes and layout as the app sends them).
 HANDBACK = ('Another Claude session sent a message:\n<agent-message from="a0b1c2d3e4f5a6b7c">\n'
