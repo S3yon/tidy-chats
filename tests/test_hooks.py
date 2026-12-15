@@ -2,6 +2,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 from tidy_chats import config, hooks, planner, state
 
 T0 = 1_763_200_000.0  # a fixed "now"
@@ -617,6 +619,108 @@ def test_other_side_session_does_not_count_as_handoff():
     tool("mcp__ccd_session__start_session", {"title": "Fix the flaky test", "prompt": "p"})
     assert "done: " in ctx(tool(WRAP, {"recap": "r"}))
 
+
+
+# --- a withdrawn pick-up card (review round 2) -----------------------------
+
+# Real answers (ids invented): start_session proposing a card, and what dismiss_task said in 101
+# calls in the transcripts, 2026-10 to 2026-12. A card that stays says "Nothing was changed".
+CARD = "task_0a1b2c3d"
+PROPOSED = [{"type": "text", "text": 'Proposed "Pick up: tidy-chats" (task_id: task_0a1b2c3d). The '
+             'user sees a card and nothing runs until they start it — with a click, or by telling '
+             'you (then call start_session with proposal_id task_0a1b2c3d and nothing else). It '
+             'expires in 7 days unless started; dismiss_task withdraws it.'}]
+WITHDRAWN = [
+    "Task task_0a1b2c3d withdrawn — the chip is no longer shown to the user. Continue your current work.",
+    "Task task_0a1b2c3d had already left the queue (dismissed earlier, or displaced by newer "
+    "suggestions); any copy kept for later is being withdrawn too. Do not re-flag it."]
+NOT_WITHDRAWN = [
+    "Task task_0a1b2c3d was already started — it's no longer pending and can't be withdrawn. "
+    "Nothing was changed.",
+    "Task task_0a1b2c3d was already started by the user — it's no longer pending and can't be "
+    "withdrawn. Nothing was changed.",
+    "Task task_0a1b2c3d is no longer pending, so there is nothing to withdraw: it was started in its "
+    "own session, or the user sent it to this one, which starts none. If their message asks you to "
+    "do it here, no other session has it, so carry on. Nothing was changed.",
+    "Not withdrawn: task_0a1b2c3d is not pending.",  # invented: the shape the tool's description names
+]
+
+
+def card_made(card=PROPOSED, now=T0):
+    tool("mcp__ccd_session__start_session", {"title": "Pick up: tidy-chats", "prompt": "p",
+                                             "initiation": "own_initiative"}, card, now=now)
+
+
+def dismiss(text=WITHDRAWN[0], task_id=CARD, now=T0 + 20):
+    return tool("mcp__ccd_session__dismiss_task", {"task_id": task_id, "reason": "doing it here"},
+                [{"type": "text", "text": text}], now=now)
+
+
+def dismiss_rows():
+    return [e for e in state.read_log() if e["action"] == "dismiss"]
+
+
+def my_plan():
+    """The sweep's plan for this chat, finished and still pinned."""
+    me = {"sessionId": ME, "title": "done: Build", "cwd": "/w", "isArchived": False, "isRunning": False,
+          "lastActivityAt": iso(1), "group": {"id": "cg-1", "name": "System"}, "pinned": True}
+    p = planner.make_plan([me], now=datetime.fromtimestamp(T0, timezone.utc), self_id="local_sweeper",
+                          rules=[], log=state.read_log(), opts={})
+    return [u["id"] for u in p["unpin"]], p["kept"]
+
+
+@pytest.mark.parametrize("text", WITHDRAWN)
+def test_withdrawn_pickup_card_ends_the_keep(text):
+    # Finding 1: the chat withdrew its card, finished, renamed itself done: and skipped its own
+    # unpin; its handoff row kept it pinned until the row left the 2000-row log (about 19 days).
+    settle_first_turn()
+    card_made()
+    assert my_plan() == ([], [ME])
+    dismiss(text)
+    assert dismiss_rows() == [{"action": "dismiss", "target": ME, "chat": ME, "at": T0 + 20}]
+    assert state.load_chat(ME)["handed_off"] is False
+    tool("mcp__ccd_session_mgmt__set_session_title", {"session_id": "self", "title": "done: Build"},
+         now=T0 + 30)
+    assert my_plan() == ([ME], [])
+
+
+def test_dismissing_another_card_changes_nothing():
+    settle_first_turn()
+    card_made()
+    dismiss(task_id="task_9f8e7d6c")
+    assert dismiss_rows() == []
+    assert state.load_chat(ME)["handed_off"] is True
+    assert my_plan() == ([], [ME])
+
+
+@pytest.mark.parametrize("text", NOT_WITHDRAWN)
+def test_a_card_that_was_not_withdrawn_changes_nothing(text):
+    settle_first_turn()
+    card_made()
+    dismiss(text)
+    assert dismiss_rows() == []
+    assert state.load_chat(ME)["handed_off"] is True
+    assert my_plan() == ([], [ME])
+
+
+def test_new_handoff_after_a_dismiss_keeps_again():
+    settle_first_turn()
+    card_made()
+    dismiss()
+    card_made([{"type": "text", "text": PROPOSED[0]["text"].replace(CARD, "task_5e6f7a8b")}], now=T0 + 30)
+    assert state.load_chat(ME)["handed_off"] is True
+    assert my_plan() == ([], [ME])
+    dismiss(now=T0 + 40)  # the first card again: the new one still waits
+    assert len(dismiss_rows()) == 1
+    assert my_plan() == ([], [ME])
+
+
+def test_withdraw_then_finish_in_one_turn_gets_the_finish_note():
+    state_sweep_recent()
+    settle_first_turn()
+    card_made()
+    dismiss()
+    assert "done: " in ctx(tool(WRAP, {"recap": "Did it here instead of in a pick-up."}))
 
 # --- Stop -------------------------------------------------------------------
 

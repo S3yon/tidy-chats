@@ -25,6 +25,14 @@ PICKUP = re.compile(r"(?im)(\bhand(?:ed)?[- ]?offs?\b|^\W*pick up\b)")
 # A sidebar call the app or the user turned down: nothing changed, so nothing is recorded.
 DECLINED = re.compile(r"\b(?:declin|denied|refus|not renamed|not pinned|not moved|cancel|fail|error)",
                       re.I)
+# The card start_session proposed: 'Proposed "Pick up: x" (task_id: task_0a1b2c3d). ...'
+TASK_ID = re.compile(r"\btask_id:\s*\"?(task_[A-Za-z0-9_-]+)")
+# dismiss_task's answers: "Task task_x withdrawn - the chip is no longer shown ...", or "had already
+# left the queue (...); any copy kept for later is being withdrawn too". A card that stays: "can't be
+# withdrawn", "nothing to withdraw", "Nothing was changed" (or "Not withdrawn", as its description says).
+WITHDRAWN = re.compile(r"\bwithdrawn\b", re.I)
+NOT_WITHDRAWN = re.compile(r"\bnot withdrawn\b|can\W?t be withdrawn|cannot be withdrawn|nothing to withdraw|"
+                           r"nothing was changed", re.I)
 
 
 def handle(event, payload, env, now):
@@ -262,7 +270,16 @@ def _post_tool(cid, payload, env, now):
         # Handing off: the chat keeps its pin until its pick-up starts (KB rule 2026-10-21).
         if str(inp.get("title") or "").strip().lower().startswith("pick up"):
             st["handed_off"] = True
+            card = TASK_ID.search(_text(resp))
+            st["handoff_card"] = card.group(1) if card else None  # the card dismiss_task can withdraw
             state.log_action({"action": "handoff", "target": cid, "chat": cid})
+    elif short == "dismiss_task":
+        card = st.get("handoff_card")
+        if card and inp.get("task_id") == card and _withdrawn(resp):
+            # The pick-up card is gone, so no pick-up will start: the hand-off keep ends here.
+            st["handed_off"] = False
+            st["handoff_card"] = None
+            state.log_action({"action": "dismiss", "target": cid, "chat": cid, "at": now})
     elif short == "set_session_title":
         t = target(inp.get("session_id"))
         done = planner.is_finished_title(inp.get("title"))
@@ -332,6 +349,12 @@ def _post_tool(cid, payload, env, now):
 def _declined(resp):
     """The call was turned down. Quoted text (a title like "Fix the login failure") is ignored."""
     return bool(DECLINED.search(re.sub(r'"[^"]*"', "", _text(resp))))
+
+
+def _withdrawn(resp):
+    """dismiss_task took the card away: it is no longer shown and was never started."""
+    text = _text(resp)
+    return bool(WITHDRAWN.search(text)) and not NOT_WITHDRAWN.search(text) and not _declined(resp)
 
 
 def _full_list_limit(inp):
