@@ -94,7 +94,7 @@ fast-forward this tree only at a commit whose tests pass. The `version` on sweep
 `plugin.json`) and rows only new code writes (such as `reopen`) show what ran.
 
 ## Status
-v0.1.11: running live in the desktop app since 2026-11-16. Seen working in real chats: the
+v0.1.12: running live in the desktop app since 2026-11-16. Seen working in real chats: the
 first-turn and pick-up notes (a pick-up renamed the old chat `done: `, unpinned it, detached,
 filed and pinned itself before its first reply), the finish steps, and a sweep from a Stop
 (107 chats checked: 1 archived, 1 unpinned). The live run found three bugs, each fixed
