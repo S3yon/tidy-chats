@@ -242,6 +242,21 @@ def test_pickup_row_ends_handoff_keep():
     assert unpinned(log) == [X]
 
 
+def test_dismiss_row_ends_handoff_keep():
+    # Review round 2, finding 1: the chat withdrew its pick-up card, so no pick-up will start;
+    # its handoff row had kept it pinned until the row left the 2000-row log (about 19 days).
+    dismissed = HANDED + [{"action": "dismiss", "target": X, "chat": X, "at": 3.0}]
+    assert unpinned(dismissed) == [X]
+    # A keeper re-pin after the dismiss no longer joins the withdrawn hand-off.
+    assert unpinned(dismissed + [{"action": "pin", "target": X, "chat": X, "by": "keeper", "at": 4.0}]) == [X]
+
+
+def test_new_handoff_after_dismiss_keeps_again():
+    log = HANDED + [{"action": "dismiss", "target": X, "chat": X, "at": 3.0},
+                    {"action": "handoff", "target": X, "chat": X, "at": 4.0}]
+    assert unpinned(log) == []
+
+
 def test_pickup_row_is_not_an_action_to_undo():
     log = [{"action": "unpin", "target": "p", "chat": "q", "by": "keeper", "at": 1.0},
            {"action": "pickup", "target": "p", "chat": "q", "at": 2.0}]

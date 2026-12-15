@@ -226,7 +226,8 @@ def _kept_pins(log):
 
     A hand-off keeps its pin while its pick-up card is unclicked. A `pickup` row (the pick-up chat
     found it as its parent) or another chat renaming it done means the pick-up started, so the
-    keep ends there: that chat's unpin can be denied and is then never logged. A keeper pin on a
+    keep ends there: that chat's unpin can be denied and is then never logged. A `dismiss` row (the
+    chat withdrew its pick-up card) ends it too: no pick-up will start. A keeper pin on a
     done chat joins the hand-off keep only when the chat handed off after its last rename; only
     the user's own pin of a done chat is a deliberate keep. A row without `chat` counts as the
     chat's own.
@@ -251,6 +252,9 @@ def _kept_pins(log):
         elif action == "pickup":
             if e.get("chat") and e["chat"] != t:
                 handoff.discard(t)
+        elif action == "dismiss":
+            handoff.discard(t)
+            newer.discard(t)
         elif action == "pin" and t in done:
             if e.get("by") == "user":
                 kept.add(t)
