@@ -13,9 +13,16 @@ normal chat turns. No scheduled job.
 - **Hand-offs:** a chat that starts a `Pick up: ...` session keeps its pin until the pick-up
   chat starts, so Pinned always shows the next click. The keep also ends when its `handoff` row
   rolls out of the 2000-row action log (about two weeks).
+- **Dismiss row:** a chat that withdraws its pick-up card (`dismiss_task` on that card's
+  `task_id`, answered "withdrawn") logs a `dismiss` row: the keep ends, and the chat gets its
+  finish steps. A later `Pick up: ...` card starts a new keep. Withdrawing another card, or an
+  answer that says nothing changed, does nothing.
 - **Pick-up row:** the first time a pick-up chat reads its own session, it logs a `pickup` row
   for the chat it continues; the sweep then unpins that chat if the pick-up's unpin was denied,
-  and renames it `done: ` first if the pick-up never did.
+  and renames it `done: ` first if the pick-up never did. Only a real pick-up logs it: its own
+  title still starts with `Pick up`, or the parent's newest `handoff` row is newer than its last
+  `reopen` and rename. A helper started from a chat you wrote in again logs nothing, even when
+  its brief names the handoff file.
 - **Reopen row:** your own message in a chat another chat picked up logs a `reopen` row, so the
   sweep leaves it open. If that turn ends without a question (a reply about the card, such as
   "Start it"), the chat gets its finish steps again. A chat your `keep_pinned` rule covers is
@@ -91,7 +98,7 @@ A marketplace added from a local folder (a `directory` source) runs this working
 installed copy: an edit is live in every desktop chat as soon as it is saved, and the version and
 commit in `installed_plugins.json` don't show what runs. Edit in a separate worktree and
 fast-forward this tree only at a commit whose tests pass. The `version` on sweep rows (read from
-`plugin.json`) and rows only new code writes (such as `reopen`) show what ran.
+`plugin.json`) and rows only new code writes (such as `reopen` or `dismiss`) show what ran.
 
 ## Status
 v0.1.12: running live in the desktop app since 2026-11-16. Seen working in real chats: the
@@ -116,6 +123,9 @@ planned and the finished chats it left pinned. 0.1.11: a sweep renames `done: ` 
 picked-up chat its pick-up never renamed (15 of 141 pick-ups in 14 days had stayed pinned that
 way); your own message in a picked-up chat logs a `reopen` row the sweep respects; a reopened
 chat whose turn ends without a question finishes again; the version lives only in `plugin.json`.
+0.1.12: a withdrawn pick-up card ends the hand-off keep (the chat had stayed pinned until its
+`handoff` row left the log, about 19 days); a helper session of a chat you wrote in again no
+longer logs a false `pickup`, which had let the sweep rename that open chat `done: ` and unpin it.
 
 ## License
 MIT
